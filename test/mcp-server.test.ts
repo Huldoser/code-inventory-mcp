@@ -398,27 +398,48 @@ describe('CLI bin and stdio end-to-end', () => {
     expect(cyclesData.cycles[0]?.files).toEqual(['src/cycle-a.ts', 'src/cycle-b.ts']);
   });
 
-  it('exits cleanly on SIGTERM while watching after a scan', async () => {
-    const projectDir = makeTempProject();
+  async function startWatchingServerAfterScan(projectDir: string) {
     const child = spawn(process.execPath, ['--max-old-space-size=2048', binPath, '--root', projectDir, '--watch'], {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
+    onTestFinished(() => {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill();
+      }
+    });
+
     let stderr = '';
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (chunk: string) => {
       stderr += chunk;
     });
 
+    const exitPromise = new Promise<number | null>((resolveExit, rejectExit) => {
+      child.once('error', rejectExit);
+      child.once('close', (code) => resolveExit(code));
+    });
+
     await new Promise<void>((resolveReady, rejectReady) => {
       let stdoutBuf = '';
       child.stdout.setEncoding('utf8');
-      child.on('error', rejectReady);
-      child.stdout.on('data', (chunk: string) => {
+      const onError = (error: Error): void => {
+        rejectReady(error);
+      };
+      const onClose = (code: number | null): void => {
+        rejectReady(new Error(`MCP server exited before responding (code ${String(code)}): ${stderr}`));
+      };
+      const onData = (chunk: string): void => {
         stdoutBuf += chunk;
         if (stdoutBuf.includes('\n')) {
+          child.off('error', onError);
+          child.off('close', onClose);
+          child.stdout.off('data', onData);
           resolveReady();
         }
-      });
+      };
+      child.once('error', onError);
+      child.once('close', onClose);
+      child.stdout.on('data', onData);
       child.stdin.write(
         JSON.stringify({
           jsonrpc: '2.0',
@@ -429,13 +450,34 @@ describe('CLI bin and stdio end-to-end', () => {
       );
     });
 
+    return {
+      child,
+      waitForExit: async () => ({
+        exitCode: await exitPromise,
+        stderr,
+      }),
+    };
+  }
+
+  it('exits cleanly on stdin close while watching after a scan', async () => {
+    const projectDir = makeTempProject();
+    const { child, waitForExit } = await startWatchingServerAfterScan(projectDir);
+
+    child.stdin.end();
+
+    const { exitCode, stderr } = await waitForExit();
+    expect(exitCode).toBe(0);
+    expect(stderr).toBe('');
+  });
+
+  // Windows does not support POSIX SIGTERM handlers; child.kill('SIGTERM') terminates with exitCode === null.
+  it.skipIf(process.platform === 'win32')('exits cleanly on SIGTERM while watching after a scan', async () => {
+    const projectDir = makeTempProject();
+    const { child, waitForExit } = await startWatchingServerAfterScan(projectDir);
+
     child.kill('SIGTERM');
 
-    const exitCode = await new Promise<number | null>((resolveExit, rejectExit) => {
-      child.on('error', rejectExit);
-      child.on('close', (code) => resolveExit(code));
-    });
-
+    const { exitCode, stderr } = await waitForExit();
     expect(exitCode).toBe(0);
     expect(stderr).toBe('');
   });
