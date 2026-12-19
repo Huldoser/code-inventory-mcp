@@ -58,7 +58,7 @@
     "changeset": "changeset"
   },
   "dependencies": {
-    "code-inventory": "file:../code-inventory"
+    "code-inventory": "0.10.0"
   },
   "overrides": {
     "typescript": "$typescript"

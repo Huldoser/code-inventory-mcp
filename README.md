@@ -168,14 +168,9 @@ watchers are disposed cleanly.
 Requires Node.js 22.12 or newer (development uses [.node-version](.node-version)).
 
 ```sh
-npm install --ignore-scripts --no-audit
+npm ci --ignore-scripts --no-audit
 npm run check
 ```
-
-> **Note before publishing to npm:** `package.json` currently references `"code-inventory": "file:../code-inventory"` for
-> offline local development against a sibling `code-inventory` checkout. Before publishing `code-inventory-mcp` to npm,
-> switch `"code-inventory"` to the published semver range (for example `"^0.10.0"`), update `package-lock.json`, and
-> re-run `npm run check`.
 
 ## License
 
