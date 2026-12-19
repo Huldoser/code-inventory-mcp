@@ -1,0 +1,62 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Huldoser/code-inventory",
+  "title": "Code Inventory",
+  "description": "Static JS/TS/Vue/Svelte/Astro usage, call graph, reachability, boundaries, cycles, deps & impact.",
+  "repository": {
+    "url": "https://github.com/Huldoser/code-inventory-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "websiteUrl": "https://huldoser.github.io/code-inventory/",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "code-inventory-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--root",
+          "description": "Root directory to analyze (defaults to $CLAUDE_PROJECT_DIR or current working directory).",
+          "format": "filepath",
+          "valueHint": "directory",
+          "isRequired": false
+        },
+        {
+          "type": "named",
+          "name": "--watch",
+          "description": "Watch analyzed directories for file changes and automatically refresh cached snapshots.",
+          "format": "boolean",
+          "isRequired": false
+        },
+        {
+          "type": "named",
+          "name": "--skip-typecheck",
+          "description": "Skip semantic typechecking for faster scans on large repositories.",
+          "format": "boolean",
+          "isRequired": false
+        },
+        {
+          "type": "named",
+          "name": "--config",
+          "description": "Path to a code-inventory.json configuration file.",
+          "format": "filepath",
+          "valueHint": "file",
+          "isRequired": false
+        },
+        {
+          "type": "named",
+          "name": "--no-config",
+          "description": "Ignore code-inventory.json files instead of auto-discovering them.",
+          "format": "boolean",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

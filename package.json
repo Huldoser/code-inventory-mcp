@@ -1,0 +1,78 @@
+{
+  "name": "code-inventory-mcp",
+  "version": "0.1.0",
+  "mcpName": "io.github.Huldoser/code-inventory",
+  "license": "MIT",
+  "author": "Andrey Rychkov",
+  "type": "module",
+  "description": "Read-only Model Context Protocol (MCP) server for code-inventory static JavaScript and TypeScript analysis.",
+  "homepage": "https://huldoser.github.io/code-inventory/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Huldoser/code-inventory-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Huldoser/code-inventory-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "code-inventory",
+    "static-analysis",
+    "typescript",
+    "javascript",
+    "call-graph",
+    "reachability"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "THIRD_PARTY.md",
+    "server.json"
+  ],
+  "bin": {
+    "code-inventory-mcp": "./dist/bin.js"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint src test/*.test.ts",
+    "test": "vitest run",
+    "format:check": "prettier --check .",
+    "check": "npm run typecheck && npm run build && npm run lint && npm test && npm run format:check",
+    "changeset": "changeset"
+  },
+  "dependencies": {
+    "code-inventory": "file:../code-inventory"
+  },
+  "overrides": {
+    "typescript": "$typescript"
+  },
+  "devDependencies": {
+    "@changesets/changelog-github": "2.0.1",
+    "@changesets/cli": "3.2.0",
+    "@types/node": "22.12.0",
+    "@typescript/typescript6": "6.0.2",
+    "ajv": "8.20.0",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}
