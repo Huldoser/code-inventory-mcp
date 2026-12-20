@@ -254,7 +254,7 @@ describe('createCodeInventoryMcpServer (in-process)', () => {
 
 describe('CLI bin and stdio end-to-end', () => {
   it('exposes package.json bin and prints --help, --version, and invalid-flag errors', () => {
-    expect(manifest.bin['code-inventory-mcp']).toBe('./dist/bin.js');
+    expect(manifest.bin['code-inventory-mcp']).toBe('dist/bin.js');
     expect(existsSync(binPath)).toBe(true);
 
     const help = spawnSync(process.execPath, [binPath, '--help'], { encoding: 'utf8', timeout: 10000 });
