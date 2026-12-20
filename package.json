@@ -46,7 +46,7 @@
     "server.json"
   ],
   "bin": {
-    "code-inventory-mcp": "./dist/bin.js"
+    "code-inventory-mcp": "dist/bin.js"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
