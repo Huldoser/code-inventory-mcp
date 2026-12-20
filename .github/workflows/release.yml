@@ -1,17 +1,42 @@
-name: Publish to npm
+name: Release
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: npm-release
+  group: release
   cancel-in-progress: false
 
 jobs:
+  detect:
+    name: Detect release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      should-release: ${{ steps.detect.outputs.should-release }}
+      version: ${{ steps.detect.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - id: detect
+        name: Check if commit is a release
+        run: node scripts/release.ts --detect
+
   pack:
     name: Build, test and pack
+    needs: detect
+    if: needs.detect.outputs.should-release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -54,7 +79,7 @@ jobs:
 
   publish:
     name: Publish the tested tarball
-    if: github.repository == 'Huldoser/code-inventory-mcp' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Huldoser/code-inventory-mcp' && github.ref == 'refs/heads/main' && github.ref_protected
     needs: pack
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -80,9 +105,30 @@ jobs:
         working-directory: ${{ runner.temp }}/npm-release
         run: npm publish ./package.tgz --access public --ignore-scripts --provenance
 
+  github-release:
+    name: Create tag and GitHub Release
+    if: github.repository == 'Huldoser/code-inventory-mcp' && github.ref == 'refs/heads/main' && github.ref_protected
+    needs: [detect, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Create immutable tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.ts --publish
+
   publish-mcp:
     name: Publish to MCP Registry
-    if: github.repository == 'Huldoser/code-inventory-mcp' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Huldoser/code-inventory-mcp' && github.ref == 'refs/heads/main' && github.ref_protected
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
