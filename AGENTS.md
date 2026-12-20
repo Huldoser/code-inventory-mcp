@@ -14,7 +14,9 @@ Notes for coding agents working in this repository. People should read CONTRIBUT
 - `src/index.ts`: public library API (`parseArgs`, `formatHelp`, `createCodeInventoryMcpServer`, `runStdioServer`).
 - `src/bin.ts`: thin stdio CLI entrypoint (`code-inventory-mcp`).
 - `server.json`: MCP Registry manifest (`https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json`).
+- `scripts/publish-mcp.ts`: zero-dependency MCP Registry manifest sync/validation/OIDC publish script (not shipped in npm tarball).
 - `test/mcp-server.test.ts`: argument parsing, in-process protocol, end-to-end stdio subprocess, and manifest tests.
+- `test/publish-mcp.test.ts`: unit tests for `scripts/publish-mcp.ts`.
 
 ## Conventions
 
