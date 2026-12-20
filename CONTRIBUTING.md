@@ -16,12 +16,13 @@ No dependency needs an install script, so installs skip them.
 | Command                               | Does                                                                                     |
 | ------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `npm run check`                       | Everything CI checks: typecheck, build, lint, tests, and formatting.                     |
-| `npm run typecheck`                   | Type checks `src/`, `test/`, and `vitest.config.ts`.                                     |
+| `npm run typecheck`                   | Type checks `src/`, `scripts/`, `test/`, and `vitest.config.ts`.                         |
 | `npm run build`                       | Compiles `src/` to `dist/`.                                                              |
-| `npm run lint`                        | Checks ESLint rules on `src/` and `test/*.test.ts`.                                      |
+| `npm run lint`                        | Checks ESLint rules on `src/`, `scripts/`, and `test/*.test.ts`.                         |
 | `npm test`                            | Runs the Vitest suite. End-to-end tests spawn `dist/bin.js`, so build first.             |
 | `npm run format:check`                | Checks formatting without rewriting files. `npx prettier --write <files>` rewrites them. |
 | `npm pack --dry-run --ignore-scripts` | Lists the files the package would publish, as CI does.                                   |
+| `node scripts/publish-mcp.ts --sync`  | Syncs `server.json` versions from `package.json`.                                        |
 | `npx changeset`                       | Writes a changeset for your change.                                                      |
 
 ## How the code is laid out
@@ -29,8 +30,12 @@ No dependency needs an install script, so installs skip them.
 - `src/index.ts` exports `parseArgs`, `formatHelp`, `createCodeInventoryMcpServer`, and `runStdioServer`.
 - `src/bin.ts` is the `code-inventory-mcp` stdio binary.
 - `server.json` is the MCP Registry manifest matching `package.json` (`mcpName` and `version`).
+- `scripts/publish-mcp.ts` validates/syncs `server.json`, verifies the published npm version, and publishes to the
+  official MCP Registry using GitHub Actions OIDC (excluded from the npm tarball).
 - `test/mcp-server.test.ts` tests CLI option parsing, MCP protocol handling, stdio subprocess execution, signal shutdown,
   and `server.json` manifest validity.
+- `test/publish-mcp.test.ts` tests `scripts/publish-mcp.ts` manifest checks, version sync, dry-run validation,
+  idempotency, and OIDC publish flow.
 
 ## Dependencies
 
@@ -39,9 +44,26 @@ exact versions and documented in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Releases
 
+Publishing uses npm Trusted Publishing (OIDC) and official MCP Registry GitHub OIDC. Both require the repository's `npm`
+and `mcp-registry` GitHub Actions environments (scoped to `main`), and an npm Trusted Publisher configured for
+`Huldoser/code-inventory-mcp` with workflow `release.yml` and environment `npm`.
+
 Before releasing a new version:
 
-1. Run `npx changeset version` to bump `package.json` and update `CHANGELOG.md`.
-2. Keep `server.json` (`version` and `packages[0].version`) in sync with `package.json`.
-3. Refresh `package-lock.json` (`npm install --package-lock-only --ignore-scripts --no-audit`) and run `npm run check`.
-4. Publish through the repository release workflow after checks pass.
+1. On a release branch, run `npx changeset version` to bump `package.json` and update `CHANGELOG.md`.
+2. Run `node scripts/publish-mcp.ts --sync` to keep `server.json` (`version` and `packages[0].version`) in sync with
+   `package.json`.
+3. Refresh `package-lock.json` (`npm install --package-lock-only --ignore-scripts --no-audit`), then run `npm run check`
+   and `npm pack --dry-run --ignore-scripts`.
+4. Open a release PR and merge it into `main` once all CI checks pass.
+5. Run the **Publish to npm** workflow (`.github/workflows/release.yml`) manually from `main`:
+   - `pack` builds, runs `npm run check`, packs the tarball, records its SHA-256 digest, and uploads it as an artifact.
+   - `publish` (`environment: npm`, `id-token: write`) verifies the SHA-256 digest and runs
+     `npm publish ./package.tgz --access public --ignore-scripts --provenance`.
+   - `publish-mcp` (`environment: mcp-registry`, `id-token: write`) runs `node scripts/publish-mcp.ts --publish`, which
+     verifies `code-inventory-mcp@<version>` and its `mcpName` on npm, validates `server.json` against
+     `https://registry.modelcontextprotocol.io/v0/validate`, checks whether that version already exists identically,
+     exchanges a GitHub Actions OIDC token via `/v0/auth/github-oidc`, publishes to `/v0/publish`, and reads back the
+     published entry to confirm equality.
+6. To publish or retry MCP Registry publication independently (for example, after an initial bootstrap npm publish), run
+   the **Publish MCP Registry** workflow (`.github/workflows/publish-mcp.yml`) manually from `main`.
