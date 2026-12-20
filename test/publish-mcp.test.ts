@@ -65,6 +65,13 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+function parseFetchUrl(input: Parameters<typeof globalThis.fetch>[0]): URL {
+  if (input instanceof URL) {
+    return input;
+  }
+  return new URL(typeof input === 'string' ? input : input.url);
+}
+
 function makeLogBuffer() {
   let output = '';
   return {
@@ -331,8 +338,8 @@ describe('publishMcp dry-run validation', () => {
     expect(npmCalls).toBe(1);
 
     const invalidManifestFetch: typeof globalThis.fetch = async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.includes('registry.npmjs.org')) {
+      const url = parseFetchUrl(input);
+      if (url.hostname === 'registry.npmjs.org') {
         return jsonResponse({
           name: 'code-inventory-mcp',
           version: '0.1.0',
@@ -416,23 +423,23 @@ describe('publishMcp idempotent check and OIDC publish flow', () => {
     const out = makeLogBuffer();
 
     const mockFetch: typeof globalThis.fetch = async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.includes('registry.npmjs.org')) {
+      const url = parseFetchUrl(input);
+      if (url.hostname === 'registry.npmjs.org') {
         return jsonResponse({
           name: 'code-inventory-mcp',
           version: '0.1.0',
           mcpName: 'io.github.Huldoser/code-inventory',
         });
       }
-      if (url.endsWith('/v0/validate')) {
+      if (url.hostname === 'registry.modelcontextprotocol.io' && url.pathname === '/v0/validate') {
         return jsonResponse({ valid: true, issues: [] });
       }
-      if (url.includes('/v0.1/servers/')) {
+      if (url.hostname === 'registry.modelcontextprotocol.io' && url.pathname.startsWith('/v0.1/servers/')) {
         return jsonResponse({
           server: { ...toGoSerializedServer(localServer), description: 'Different published description' },
         });
       }
-      throw new Error(`Unexpected call: ${url}`);
+      throw new Error(`Unexpected call: ${url.href}`);
     };
 
     await expect(
@@ -460,7 +467,8 @@ describe('publishMcp idempotent check and OIDC publish flow', () => {
     const steps: string[] = [];
 
     const mockFetch: typeof globalThis.fetch = async (input, init) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const parsed = parseFetchUrl(input);
+      const url = parsed.href;
       const method = init?.method ?? 'GET';
       const headers = new Headers(init?.headers);
 
@@ -495,9 +503,12 @@ describe('publishMcp idempotent check and OIDC publish flow', () => {
         });
       }
 
-      if (url.startsWith('https://token.actions.githubusercontent.example/oidc') && method === 'GET') {
+      if (
+        parsed.origin === 'https://token.actions.githubusercontent.example' &&
+        parsed.pathname === '/oidc' &&
+        method === 'GET'
+      ) {
         steps.push('gh-oidc');
-        const parsed = new URL(url);
         expect(parsed.searchParams.get('audience')).toBe('https://registry.modelcontextprotocol.io');
         expect(headers.get('authorization')).toBe(`Bearer ${requestToken}`);
         return jsonResponse({ value: oidcJwt });
@@ -563,15 +574,15 @@ describe('publishMcp idempotent check and OIDC publish flow', () => {
     ).rejects.toThrow(/expected refs\/heads\/main/);
 
     const missingEnvFetch: typeof globalThis.fetch = async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.includes('registry.npmjs.org')) {
+      const url = parseFetchUrl(input);
+      if (url.hostname === 'registry.npmjs.org') {
         return jsonResponse({
           name: 'code-inventory-mcp',
           version: '0.1.0',
           mcpName: 'io.github.Huldoser/code-inventory',
         });
       }
-      if (url.endsWith('/v0/validate')) {
+      if (url.hostname === 'registry.modelcontextprotocol.io' && url.pathname === '/v0/validate') {
         return jsonResponse({ valid: true, issues: [] });
       }
       return jsonResponse({ title: 'Not Found' }, 404);
@@ -589,27 +600,27 @@ describe('publishMcp idempotent check and OIDC publish flow', () => {
     ).rejects.toThrow(/ACTIONS_ID_TOKEN_REQUEST_URL/);
 
     const authFailFetch: typeof globalThis.fetch = async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.includes('registry.npmjs.org')) {
+      const url = parseFetchUrl(input);
+      if (url.hostname === 'registry.npmjs.org') {
         return jsonResponse({
           name: 'code-inventory-mcp',
           version: '0.1.0',
           mcpName: 'io.github.Huldoser/code-inventory',
         });
       }
-      if (url.endsWith('/v0/validate')) {
+      if (url.hostname === 'registry.modelcontextprotocol.io' && url.pathname === '/v0/validate') {
         return jsonResponse({ valid: true, issues: [] });
       }
-      if (url.includes('/v0.1/servers/')) {
+      if (url.hostname === 'registry.modelcontextprotocol.io' && url.pathname.startsWith('/v0.1/servers/')) {
         return jsonResponse({ title: 'Not Found' }, 404);
       }
-      if (url.includes('token.actions.githubusercontent.example')) {
+      if (url.hostname === 'token.actions.githubusercontent.example') {
         return jsonResponse({ value: 'oidc-token-secret' });
       }
-      if (url.endsWith('/v0/auth/github-oidc')) {
+      if (url.hostname === 'registry.modelcontextprotocol.io' && url.pathname === '/v0/auth/github-oidc') {
         return new Response(sensitiveAuthBody, { status: 401 });
       }
-      throw new Error(`Unexpected call: ${url}`);
+      throw new Error(`Unexpected call: ${url.href}`);
     };
 
     let caughtError: unknown;
@@ -645,18 +656,18 @@ describe('publishMcp idempotent check and OIDC publish flow', () => {
     let published = false;
 
     const mockFetch: typeof globalThis.fetch = async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.includes('registry.npmjs.org')) {
+      const url = parseFetchUrl(input);
+      if (url.hostname === 'registry.npmjs.org') {
         return jsonResponse({
           name: 'code-inventory-mcp',
           version: '0.1.0',
           mcpName: 'io.github.Huldoser/code-inventory',
         });
       }
-      if (url.endsWith('/v0/validate')) {
+      if (url.hostname === 'registry.modelcontextprotocol.io' && url.pathname === '/v0/validate') {
         return jsonResponse({ valid: true, issues: [] });
       }
-      if (url.includes('/v0.1/servers/')) {
+      if (url.hostname === 'registry.modelcontextprotocol.io' && url.pathname.startsWith('/v0.1/servers/')) {
         if (!published) {
           return jsonResponse({ title: 'Not Found' }, 404);
         }
@@ -664,17 +675,17 @@ describe('publishMcp idempotent check and OIDC publish flow', () => {
           server: { ...toGoSerializedServer(localServer), title: 'Corrupted Title' },
         });
       }
-      if (url.includes('token.actions.githubusercontent.example')) {
+      if (url.hostname === 'token.actions.githubusercontent.example') {
         return jsonResponse({ value: 'oidc-jwt' });
       }
-      if (url.endsWith('/v0/auth/github-oidc')) {
+      if (url.hostname === 'registry.modelcontextprotocol.io' && url.pathname === '/v0/auth/github-oidc') {
         return jsonResponse({ registry_token: 'registry-jwt', expires_at: 1999999999 });
       }
-      if (url.endsWith('/v0/publish')) {
+      if (url.hostname === 'registry.modelcontextprotocol.io' && url.pathname === '/v0/publish') {
         published = true;
         return jsonResponse({ server: toGoSerializedServer(localServer), _meta: {} });
       }
-      throw new Error(`Unexpected call: ${url}`);
+      throw new Error(`Unexpected call: ${url.href}`);
     };
 
     await expect(
