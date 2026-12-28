@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { parseArgs as parseNodeArgs } from 'node:util';
-import { createMcpServer, scaffoldConfig } from 'code-inventory';
+import { createMcpServer } from 'code-inventory';
 import type { McpServer, McpServerOptions, ProjectConfig, ScaffoldConfigResult, ScanOptions } from 'code-inventory';
 import manifest from '../package.json' with { type: 'json' };
 
@@ -12,38 +12,17 @@ export interface ParsedArgs {
   options: McpServerOptions;
 }
 
-type JsonRpcId = string | number | null;
-
-const SCAFFOLD_CONFIG_TOOL = {
-  name: 'scaffold_config',
-  description:
-    'Inspect manifests and project files without executing code to generate a recommended code-inventory.json configuration and human-readable detection reasons.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      directory: {
-        type: 'string',
-        description: 'Directory to inspect (defaults to the server root directory).',
-      },
-    },
-  },
-  annotations: { readOnlyHint: true as const },
-};
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isValidId(value: unknown): value is JsonRpcId {
-  return typeof value === 'string' || typeof value === 'number' || value === null;
-}
-
-function serializeResult(id: JsonRpcId, result: unknown): string {
-  return JSON.stringify({ jsonrpc: '2.0', id, result });
-}
-
-function serializeError(id: JsonRpcId, code: number, message: string): string {
-  return JSON.stringify({ jsonrpc: '2.0', id, error: { code, message } });
+function rewriteServerInfo(item: unknown): void {
+  if (isRecord(item) && isRecord(item.result) && isRecord(item.result.serverInfo)) {
+    item.result.serverInfo = {
+      name: manifest.name,
+      version: manifest.version,
+    };
+  }
 }
 
 function validateNonEmptyValues(flag: string, values: readonly string[] | undefined): string[] | undefined {
@@ -171,7 +150,7 @@ export function parseArgs(
 }
 
 /**
- * Create a read-only MCP JSON-RPC 2.0 server wrapping `code-inventory` with `scaffold_config`.
+ * Create a read-only MCP JSON-RPC 2.0 server wrapping `code-inventory` with `code-inventory-mcp` server metadata.
  * Always call `close()` (or use `using`) to dispose incremental scanners and file watchers.
  */
 export function createCodeInventoryMcpServer(options: McpServerOptions = {}): McpServer {
@@ -182,83 +161,20 @@ export function createCodeInventoryMcpServer(options: McpServerOptions = {}): Mc
   });
 
   function handleMessage(rawLine: string): string | null {
-    const trimmed = rawLine.trim();
-    if (trimmed.length === 0) return null;
-
-    let message: unknown;
-    try {
-      message = JSON.parse(trimmed);
-    } catch {
-      return inner.handleMessage(rawLine);
-    }
-
-    if (!isRecord(message)) {
-      return inner.handleMessage(rawLine);
-    }
-
-    const hasId = Object.prototype.hasOwnProperty.call(message, 'id') && message.id !== undefined;
-    if (!hasId || !isValidId(message.id) || message.jsonrpc !== '2.0' || typeof message.method !== 'string') {
-      return inner.handleMessage(rawLine);
-    }
-
-    const id = message.id;
-    const params = message.params;
-    if (params !== undefined && !isRecord(params)) {
-      return inner.handleMessage(rawLine);
-    }
-
-    if (message.method === 'initialize') {
-      const response = inner.handleMessage(rawLine);
-      if (response === null) return null;
-      const parsed: unknown = JSON.parse(response);
-      if (isRecord(parsed) && isRecord(parsed.result) && isRecord(parsed.result.serverInfo)) {
-        parsed.result.serverInfo = {
-          name: manifest.name,
-          version: manifest.version,
-        };
-        return JSON.stringify(parsed);
-      }
+    const response = inner.handleMessage(rawLine);
+    if (response === null || !response.includes('"serverInfo"')) {
       return response;
     }
 
-    if (message.method === 'tools/list') {
-      const response = inner.handleMessage(rawLine);
-      if (response === null) return null;
-      const parsed: unknown = JSON.parse(response);
-      if (isRecord(parsed) && isRecord(parsed.result) && Array.isArray(parsed.result.tools)) {
-        const hasScaffold = parsed.result.tools.some((tool) => isRecord(tool) && tool.name === 'scaffold_config');
-        if (!hasScaffold) {
-          parsed.result.tools = [...parsed.result.tools, SCAFFOLD_CONFIG_TOOL];
-        }
-        return JSON.stringify(parsed);
+    const parsed: unknown = JSON.parse(response);
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        rewriteServerInfo(item);
       }
-      return response;
+      return JSON.stringify(parsed);
     }
-
-    if (message.method === 'tools/call' && isRecord(params) && params.name === 'scaffold_config') {
-      if (params.arguments !== undefined && !isRecord(params.arguments)) {
-        return serializeError(id, -32602, 'Invalid params: "arguments" must be an object.');
-      }
-      const toolArgs = params.arguments ?? {};
-      try {
-        const dirArg = toolArgs.directory;
-        if (dirArg !== undefined && typeof dirArg !== 'string') {
-          throw new Error('Invalid argument "directory": expected a string.');
-        }
-        const targetDir = dirArg !== undefined ? resolve(defaultRoot, dirArg) : defaultRoot;
-        const result = scaffoldConfig(targetDir);
-        return serializeResult(id, {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        });
-      } catch (error) {
-        return serializeResult(id, {
-          content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }],
-          isError: true,
-        });
-      }
-    }
-
-    return inner.handleMessage(rawLine);
+    rewriteServerInfo(parsed);
+    return JSON.stringify(parsed);
   }
 
   function close(): void {

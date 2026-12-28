@@ -200,11 +200,47 @@ describe('createCodeInventoryMcpServer (in-process)', () => {
       result: { tools: { name: string; inputSchema: { type: string }; annotations: { readOnlyHint: boolean } }[] };
     };
     expect(listed.result.tools.map((t) => t.name)).toContain('scaffold_config');
-    expect(listed.result.tools.length).toBe(15);
+    expect(listed.result.tools.map((t) => t.name)).toContain('list_diagnostics');
+    expect(listed.result.tools.length).toBe(16);
     for (const tool of listed.result.tools) {
       expect(tool.inputSchema.type).toBe('object');
       expect(tool.annotations.readOnlyHint).toBe(true);
     }
+
+    const batchRaw = server.handleMessage(
+      JSON.stringify([
+        {
+          jsonrpc: '2.0',
+          id: 'b1',
+          method: 'initialize',
+          params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'batch', version: '1.0' } },
+        },
+        { jsonrpc: '2.0', id: 'b2', method: 'ping' },
+      ]),
+    );
+    const batch = JSON.parse(batchRaw!) as { id: string; result: { serverInfo?: { name: string; version: string } } }[];
+    expect(batch).toHaveLength(2);
+    expect(batch[0]?.result.serverInfo).toEqual({ name: 'code-inventory-mcp', version: manifest.version });
+    expect(batch[1]).toEqual({ jsonrpc: '2.0', id: 'b2', result: {} });
+
+    const diagnosticsRaw = server.handleMessage(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 'd1',
+        method: 'tools/call',
+        params: { name: 'list_diagnostics', arguments: {} },
+      }),
+    );
+    const diagnosticsResp = JSON.parse(diagnosticsRaw!) as {
+      result: { content: { type: string; text: string }[]; isError?: boolean };
+    };
+    expect(diagnosticsResp.result.isError).toBeUndefined();
+    expect(JSON.parse(diagnosticsResp.result.content[0]!.text)).toMatchObject({
+      completeness: 'complete',
+      total: 0,
+      returned: 0,
+      diagnostics: [],
+    });
 
     const scaffoldRaw = server.handleMessage(
       JSON.stringify({
@@ -357,7 +393,7 @@ describe('CLI bin and stdio end-to-end', () => {
     });
 
     const tools = messages[1]?.result.tools as { name: string; inputSchema: { type: string; properties?: object } }[];
-    expect(tools).toHaveLength(15);
+    expect(tools).toHaveLength(16);
     for (const tool of tools) {
       expect(tool.inputSchema.type).toBe('object');
       expect(tool.inputSchema.properties).toBeDefined();
@@ -371,10 +407,16 @@ describe('CLI bin and stdio end-to-end', () => {
     expect(summaryData.completeness).toBe('complete');
 
     const usageData = JSON.parse((messages[3]?.result.content as { text: string }[])[0]!.text) as {
-      usage: { symbol: { name: string }; counts: { directCallSites: number } };
+      symbol: { name: string; location: string };
+      counts: { directCallSites: number };
+      total: number;
+      returned: number;
     };
-    expect(usageData.usage.symbol.name).toBe('normalize');
-    expect(usageData.usage.counts.directCallSites).toBe(1);
+    expect(usageData.symbol.name).toBe('normalize');
+    expect(usageData.symbol.location).toMatch(/^src\/math\.ts:\d+:\d+$/);
+    expect(usageData.counts.directCallSites).toBe(1);
+    expect(usageData.total).toBeGreaterThanOrEqual(1);
+    expect(usageData.returned).toBe(usageData.total);
 
     const scaffoldData = JSON.parse((messages[4]?.result.content as { text: string }[])[0]!.text) as {
       config: { packageEntries?: boolean };
