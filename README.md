@@ -12,10 +12,12 @@ MCP Registry ID: `io.github.Huldoser/code-inventory`
   `change_impact` runs `git` to compute diffs).
 - **Incremental snapshots & optional `--watch`** — caches TypeScript 7.1 native compiler snapshots per directory and
   refreshes incrementally after edits.
-- **15 read-only tools** — symbol search, exact reference & call-site counts, transitive callers/callees, entry-point
-  reachability & shortest paths, Git change impact, module dependency cycles, architecture boundary rules, dependency
-  auditing, module graph exports (JSON/Mermaid/DOT), snapshot diffs, and static `code-inventory.json` config
-  scaffolding.
+- **16 read-only tools** — symbol search, exact reference & call-site counts (direct and polymorphic), transitive
+  callers/callees, entry-point reachability & shortest paths, Git change impact, module dependency cycles, architecture
+  boundary rules, dependency auditing, module graph exports (JSON/Mermaid/DOT), snapshot diffs, filtered diagnostics,
+  and static `code-inventory.json` config scaffolding.
+- **Context-sized responses** — compact JSON and `file:line:column` locations kept within 30,000 characters, with
+  `limit`/`offset` pagination and `shortened` totals when large lists are trimmed.
 - **Zero extra runtime dependencies** — delegates directly to `code-inventory` on Node.js 22.12 or newer.
 
 ## Quick start (MCP clients)
@@ -127,9 +129,9 @@ monorepos and multi-package workspaces can be queried from a single server insta
 | Tool               | Description                                                                                       |
 | ------------------ | ------------------------------------------------------------------------------------------------- |
 | `scan_summary`     | Counts, findings totals, diagnostics breakdown, completeness, and limitations.                    |
-| `list_symbols`     | Filter declarations by `query`, `kind`, `file`, `scope`, `exportedOnly`, and `limit`.             |
-| `symbol_usages`    | All resolved references, direct call sites, and distinct caller counts for one symbol.            |
-| `list_findings`    | Declarations with no local references found or exports without local usage.                       |
+| `list_symbols`     | Filter declarations by `query`, `kind`, `file`, `scope`, `exportedOnly`, `limit`, and `offset`.   |
+| `symbol_usages`    | Resolved references (filterable by `scope`, `limit`, `offset`) and direct/possible call counts.   |
+| `list_findings`    | Declarations with no local references found or unused exports (`kind`, `limit`, `offset`).        |
 | `callers`          | Transitive incoming calls, constructions, and JSX references (with optional `maxDepth`).          |
 | `callees`          | Transitive outgoing calls, constructions, and JSX references (with optional `maxDepth`).          |
 | `reachability`     | Trace reachable modules and declarations from entries, globs, workspaces, or framework presets.   |
@@ -140,6 +142,7 @@ monorepos and multi-package workspaces can be queried from a single server insta
 | `dependency_audit` | Audit external imports vs. `package.json` manifests (unlisted, dev-in-prod, unused).              |
 | `module_graph`     | Return the module dependency graph as structured JSON, Mermaid flowchart, or Graphviz DOT.        |
 | `diff_inventories` | Compare a saved `schemaVersion` 1 inventory JSON snapshot against a live scan or second snapshot. |
+| `list_diagnostics` | Page and filter scan diagnostics by `code`, `file`, `blockingOnly`, `limit`, and `offset`.        |
 | `scaffold_config`  | Statically inspect manifests and files to recommend a `code-inventory.json` config and reasons.   |
 
 ## Programmatic API
